@@ -555,6 +555,18 @@
           <label>Razón por la que se revisa nuevamente</label>
           <textarea id="f-razon" placeholder="Explica por qué se vuelve a revisar..."></textarea>
         </div>
+        <div class="form-group">
+          <label>📅 Fecha esperada de resultados</label>
+          <input type="date" id="f-fecha-resultado">
+        </div>
+        <div class="form-group">
+          <label>🏆 Resultado de la convocatoria</label>
+          <select id="f-resultado">
+            <option value="pendiente">⏳ Pendiente de respuesta</option>
+            <option value="aprobada">✅ Aprobada</option>
+            <option value="rechazada">❌ Rechazada</option>
+          </select>
+        </div>
       </div>
       <button class="btn btn-primary" onclick="registrar()">✅ Registrar convocatoria en el sistema</button>
       <span id="form-msg" style="margin-left:12px;font-size:13px"></span>
@@ -857,10 +869,14 @@ function registrar() {
     razon: document.getElementById('f-razon').value,
     estado: 'Identificada',
     fechaReg: new Date().toISOString().split('T')[0],
+    fechaResultado: document.getElementById('f-fecha-resultado').value,
+    resultado: document.getElementById('f-resultado').value,
   };
   convocatorias.push(conv);
   save();
   ['f-nombre','f-entidad','f-fecha','f-monto','f-link','f-desc','f-razon'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-fecha-resultado').value = '';
+  document.getElementById('f-resultado').value = 'pendiente';
   document.getElementById('form-msg').style.color = 'var(--verde)';
   document.getElementById('form-msg').textContent = '✅ Convocatoria registrada correctamente';
   setTimeout(() => document.getElementById('form-msg').textContent = '', 3000);
@@ -897,6 +913,8 @@ function renderTablero() {
         <span class="badge badge-gris">Resp: ${c.resp}</span>
         ${c.monto ? '<span class="badge badge-gris">' + c.monto + '</span>' : ''}
         <span class="badge ${elegBadge(c.eleg)}">${elegLabel(c.eleg)}</span>
+        ${c.fechaResultado ? '<span class="badge badge-gris">📅 Resultados: ' + c.fechaResultado + '</span>' : ''}
+        ${c.resultado && c.resultado !== 'pendiente' ? '<span class="badge ' + resultadoBadge(c.resultado) + '">' + resultadoLabel(c.resultado) + '</span>' : ''}
       </div>
       ${c.desc ? '<div style="margin-top:10px;font-size:13px;color:var(--gris-texto)">' + c.desc + '</div>' : ''}
     </div>
@@ -929,10 +947,17 @@ function renderTodas() {
       ${c.desc ? '<div style="margin-top:8px;font-size:13px;color:var(--gris-texto)">' + c.desc + '</div>' : ''}
       ${c.link ? '<div style="margin-top:6px"><a href="' + c.link + '" target="_blank" style="font-size:13px;color:var(--verde)">🔗 Ver convocatoria</a></div>' : ''}
       <div class="conv-card-estado-btns">
-        <span style="font-size:12px;color:var(--gris-texto);align-self:center">Cambiar estado:</span>
+        <span style="font-size:12px;color:var(--gris-texto);align-self:center">Estado:</span>
         ${['Identificada','En preparación','Enviada','Ganada','No ganada','Descartada'].map(e =>
           `<button class="estado-btn ${c.estado === e ? 'sel' : ''}" onclick="cambiarEstado(${c.id},'${e}')">${e}</button>`
         ).join('')}
+      </div>
+      <div class="conv-card-estado-btns" style="margin-top:6px">
+        <span style="font-size:12px;color:var(--gris-texto);align-self:center">Resultado:</span>
+        ${['pendiente','aprobada','rechazada'].map(r =>
+          `<button class="estado-btn ${(c.resultado||'pendiente') === r ? 'sel' : ''}" onclick="cambiarResultado(${c.id},'${r}')">${resultadoLabel(r)}</button>`
+        ).join('')}
+        <input type="date" value="${c.fechaResultado||''}" onchange="cambiarFechaResultado(${c.id},this.value)" style="font-size:11px;padding:3px 6px;border:1px solid var(--gris-borde);border-radius:4px;margin-left:4px" title="Fecha esperada de resultados">
       </div>
     </div>
   `).join('');
@@ -1062,6 +1087,20 @@ function renderAlertas() {
 }
 
 // ─── HELPERS ────────────────────────────────────────────
+function resultadoBadge(r) {
+  return { aprobada:'badge-verde', rechazada:'badge-rojo', pendiente:'badge-gris' }[r] || 'badge-gris';
+}
+function resultadoLabel(r) {
+  return { aprobada:'✅ Aprobada', rechazada:'❌ Rechazada', pendiente:'⏳ Pendiente' }[r] || r;
+}
+function cambiarResultado(id, resultado) {
+  const c = convocatorias.find(x => x.id === id);
+  if (c) { c.resultado = resultado; save(); renderTodas(); toast('Resultado: ' + resultadoLabel(resultado)); }
+}
+function cambiarFechaResultado(id, fecha) {
+  const c = convocatorias.find(x => x.id === id);
+  if (c) { c.fechaResultado = fecha; save(); renderTodas(); toast('Fecha de resultado actualizada'); }
+}
 function estadoBadge(e) {
   return { Identificada:'badge-gris', 'En preparación':'badge-morado', Enviada:'badge-azul', Ganada:'badge-verde', 'No ganada':'badge-rojo', Descartada:'badge-rojo' }[e] || 'badge-gris';
 }
@@ -1073,6 +1112,35 @@ function elegLabel(e) {
 }
 
 // ─── INIT ───────────────────────────────────────────────
+// Cargar datos guardados o usar los integrados
+(function() {
+  const _ls = localStorage.getItem('sgi-convs');
+  const _lt = localStorage.getItem('sgi-tareas');
+  const _integrados = [{"id": 1782353202405, "nombre": "Fortalecimiento de capacidades en protección de la niñez en el marco del conflicto armado de Organizaciones de Base Comunitarias, con énfasis en Organizaciones Lideradas por Mujeres y Niñas, Organizaciones Juveniles y Étnicas", "entidad": "unicef", "fecha": "2026-05-18", "monto": "usd 560.000", "resp": "Wilson", "pilar": "P1", "link": "https://www.unpartnerportal.org/cfei/open/20894/results", "desc": "Comunidad Viva constituye un modelo territorial de fortalecimiento de ecosistemas comunitarios de protección que integra protección basada en comunidad, SBC, Facilitación Integral, resiliencia comunitaria y fortalecimiento organizacional.\nEl valor agregado del modelo radica en su capacidad para articular:\n✓ Fortalecimiento técnico y organizacional,\n✓ Participación significativa de adolescentes y mujeres,\n✓ Bienestar socioemocional,\n✓ Liderazgo comunitario,\n✓ Desarrollo de capacidades, ya que los y las facilitadoras quedarán con la metodología y los materiales de Comunidad Viva para seguir en sus comunidades y multiplicarlo a otras organizaciones o usarla en la articulación institucional, dentro de la estrategia territorial integrada orientada a la prevención y fortalecimiento de entornos protectores.", "eleg": "si", "revisada": "no", "razon": "", "estado": "Enviada", "fechaReg": "2026-06-25"}, {"id": 1782353323892, "nombre": "Programa WASH para la reducción de brechas en saneamiento e higiene y la eliminación de la defecación a campo abierto en comunidades rurales priorizadas del departamento del Chocó, en el marco del Plan de Cooperación de UNICEF en Colombia", "entidad": "unicef", "fecha": "2026-06-14", "monto": "usd 560.000", "resp": "Wilson", "pilar": "P1", "link": "https://www.unpartnerportal.org/cfei/open/20685/results", "desc": "La propuesta contribuirá al fortalecimiento de las capacidades institucionales y comunitarias necesarias para la implementación efectiva, transparente, segura y sostenible de la metodología SAHTOSO en comunidades rurales de Quibdó e Istmina.\nA nivel institucional, el programa fortalecerá capacidades relacionadas con la gestión programática y financiera, el monitoreo y evaluación, la gestión de riesgos, la gestión del conocimiento y la toma de decisiones basada en evidencia. Asimismo, fortalecerá las capacidades técnicas para la implementación de la metodología SAHTOSO, la integración de enfoques de Cambio Social y de Comportamiento (SBC) en programas WASH y el uso de herramientas digitales para seguimiento y monitoreo.\nLa intervención reforzará los mecanismos institucionales para la rendición de cuentas a las poblaciones afectadas (AAP), la prevención de la explotación y el abuso sexual (PEAS/PSEA), la protección de la niñez, la prevención del fraude y la gestión participativa de riesgos, garantizando el cumplimiento de los estándares y políticas de UNICEF durante toda la implementación.\nA nivel comunitario, el proyecto fortalecerá capacidades locales para liderar procesos sostenibles de saneamiento mediante la formación de 30 Facilitadoras y Facilitadores Comunitarios SAHTOSO, el fortalecimiento de estructuras locales de liderazgo y la consolidación de una Red Territorial SAHTOSO. La Escuela Territorial SAHTOSO Comunidad Viva facilitará la transferencia de conocimientos y el desarrollo de capacidades relacionadas con movilización comunitaria, liderazgo, concertación de soluciones apropiadas, autoconstrucción, monitoreo comunitario y sostenibilidad de los procesos.\nLa estrategia incorporará Facilitadores Interculturales Emberá Dóbida y Wounaan para fortalecer el diálogo de saberes, la comunicación en lengua propia y la apropiación comunitaria de las prácticas de saneamiento e higiene en contextos culturalmente diversos.\nAdicionalmente, el proyecto fortalecerá capacidades para la gestión del conocimiento, el aprendizaje entre pares y la documentación de experiencias mediante CAMPIA, facilitando el intercambio de buenas prácticas y la sostenibilidad de los procesos más allá de la duración del proyecto.", "eleg": "si", "revisada": "no", "razon": "", "estado": "Enviada", "fechaReg": "2026-06-25"}, {"id": 1782353752495, "nombre": "Guardianas del Páramo: Mujeres Campesinas Construyendo Democracia Climática para la Agricultura Regenerativa", "entidad": "People Powered/ Climate Democracy Accelerator.", "fecha": "2026-06-26", "monto": "usd 10.000", "resp": "Wilson", "pilar": "P5", "link": "https://docs.google.com/forms/d/e/1FAIpQLSeopCSbl6l8H6pF0lwRxS_JtHSyyMKHQIOU2_FkJ6Zrrl85lg/formResponse", "desc": "Esperamos fortalecer nuestras capacidades para diseñar e implementar procesos de democracia climática basados en metodologías participativas y aprender de experiencias internacionales que puedan adaptarse al contexto rural colombiano. El programa nos permitirá mejorar el diseño metodológico de Guardianas del Páramo, consolidar alianzas entre comunidades e instituciones y fortalecer nuestra estrategia de incidencia. La subvención de implementación financiará el piloto en Sumapaz, generará evidencia sobre el uso del teatro participativo como herramienta de deliberación pública y sentará las bases para replicar el modelo en otros territorios rurales y ecosistemas estratégicos de Colombia.", "eleg": "si", "revisada": "no", "razon": "", "estado": "Descartada", "fechaReg": "2026-06-25"}, {"id": 1782407868112, "nombre": "Convocatoria Ayni 2026", "entidad": "fimi", "fecha": "2026-06-30", "monto": "usd 10.000", "resp": "Wilson", "pilar": "P1", "link": "https://fimi-iiwf-25176774.hs-sites-eu1.com/hubfs/Call/call_guide_AYNI_Fund_2026_es.pdf?hsCtaAttrib=407903320291", "desc": "Empoderamiento económico de las Mujeres Indígenas\nAcompañamiento a procesos que mejoren el bienestar y las condiciones \neconómicas de las Mujeres Indígenas, sus familias y sus comunidades. Podrán \nincluir producción de alimentos agroecológicos, soberanía alimentaria, sistemas \nagrícolas sostenibles y sistemas alimentarios indígenas; prácticas y habilidades \nde agricultura tradicional; redes de comercialización; fortalecimiento de cadenas \nde valor; asesoramiento técnico para microempresas y proyectos productivos de \nMujeres Indígenas; y acciones basadas en sus conocimientos y prácticas, incluidas \nlas artes y artesanías.\n2. Acceso y derecho a la tierra y a los recursos territoriales\nApoyo a planes y estrategias de comunidades indígenas para el acceso, control \ny gestión de sus tierras, territorios y recursos, de manera que contribuyan a \nmedios de vida y ecosistemas sostenibles. Esto puede incluir la promoción, \npreservación y documentación de conocimientos y prácticas indígenas; esfuerzos \nde participación e incidencia ante gobiernos para el reconocimiento de derechos \nsobre tierras, territorios y recursos; y acciones vinculadas al consentimiento libre, \nprevio e informado (CLPI).\n3. Resiliencia ante el cambio climático y reducción de riesgos de desastres\nDesarrollo de estrategias efectivas y concretas, basadas en valores y prácticas \nindígenas, para la conservación de la biodiversidad, la gestión de cuencas \nhidrográficas, la acción climática, el uso de energías renovables y la reducción y \nprevención del riesgo de desastres. También podrán incluir la documentación de \nlos conocimientos y prácticas de las Mujeres Indígenas, el aprendizaje comunitario \ny el intercambio de experiencias con otros pueblos.\n3\n4. Prevención y eliminación de todas las formas de violencia contra Mujeres y \nNiñas Indígenas\nPrevención de todas las formas de discriminación y violencia contra las Mujeres y \nNiñas Indígenas, incluida la violencia sexual y de género; la violencia vinculada a \nconflictos de tierras y territorios, militarismo, desplazamiento, refugio o migración; \ny la violencia ambiental, espiritual, política y cultural. Podrán incluirse procesos \nde protección, sanación, autocuidado y cuidado colectivo para Mujeres Indígenas \nsobrevivientes de violencia, respetando la espiritualidad, los valores y principios \nindígenas.\n5. Participación política e incidencia\nCabildeo e incidencia para la defensa y transformación de marcos legales y políticos; \naprobación de nuevas leyes; participación de las Mujeres Indígenas en todos los \námbitos del liderazgo social y político y la toma de decisiones a nivel local, nacional, \nregional e internacional; reconocimiento pleno de derechos humanos individuales \ny colectivos; acceso a la justicia; liderazgo colectivo; fortalecimiento de sistemas \ntradicionales de gobernanza de los Pueblos Indígenas; y autogobierno.\n6. Salud integral, bienestar y cuidado de las Mujeres Indígenas\nApoyo a iniciativas que promuevan la salud física, mental, emocional, espiritual \ny comunitaria de las Mujeres y Niñas Indígenas desde un enfoque intercultural, \nde derechos, de cuidado colectivo y de respeto a los sistemas de conocimiento, \nprácticas de sanación y medicina tradicional de los Pueblos Indígenas. También se \nvalorarán propuestas que contribuyan a mejorar el acceso de las Mujeres y Niñas \nIndígenas a información, servicios y espacios de atención seguros, culturalmente \npertinentes y libres de discriminación.\n7. Sabiduría, arte, cultura y deportes indígenas\nProcesos que promuevan la educación, formación, transmisión y revitalización de \nlos conocimientos de las Mujeres Indígenas, tanto propios como interculturales. \nPodrán incluir intercambios de saberes, revitalización de lenguas, arte, cultura, \npatrimonio inmaterial y deportes tradicionales o comunitarios como medios para \nfortalecer el liderazgo, la identidad, la participación, el bienestar y la autonomía de \nlas Mujeres Indígenas de todas las edades", "eleg": "si", "revisada": "no", "razon": "", "estado": "Identificada", "fechaReg": "2026-06-25"}, {"id": 1782417910632, "nombre": "Estrategia para la Atención integral para la primera infancia, familias y cuidadores en Manaure y Uribia,La Guajira.", "entidad": "unicef", "fecha": "2026-07-12", "monto": "cop 1.200.000", "resp": "Wilson", "pilar": "P2", "link": "https://www.unpartnerportal.org/cfei/open/21100/overview", "desc": "Contexto estratégico\n\nMarco institucional: la intervención se anida en la política nacional De Cero a Siempre y responde a la priorización del Plan de Cooperación UNICEF 2025-2028 para territorios afectados por factores socioeconómicos adversos.\n\nArgumento económico: los organismos multilaterales (BID, Banco Mundial, OIT) respaldan la inversión en primera infancia por su retorno del 13% anual y su impacto en la productividad y equidad.\n\nDiagnóstico departamental: La Guajira presenta una cobertura de atención integral estancada en 56.23%, con deficiencias graves en ambientes pedagógicos (3%) y un aumento del 7.19% en desnutrición infantil a nivel nacional que impacta a la región.\n\nBarreras de implementación: la Resolución 2350/2020 del Ministerio de Salud falla en el territorio por falta de capacitación médica, ruptura en la cadena de suministros de alimentos terapéuticos y barreras culturales, geográficas y lingüísticas.\n\nFoco municipal: Manaure y Uribia evidencian un déficit crítico en acceso a recreación (0%) y ambientes educativos fortalecidos (4%).\n\nObjetivos\n\nEl texto proporcionado carece de objetivos explícitos; es estrictamente un planteamiento del problema. A partir del diagnóstico, los objetivos técnicos que exige la propuesta apuntan a:\n\nReducir las tasas de desnutrición aguda asegurando la cadena de suministro de alimentos terapéuticos y capacitando al personal de salud local.\n\nDesarrollar estrategias de intervención en primera infancia adaptadas a las barreras lingüísticas y particularidades culturales de las comunidades indígenas de La Guajira.\n\nIncrementar la cobertura y calidad de los ambientes pedagógicos, el acceso a literatura y la recreación para niñas y niños menores de cinco años en Manaure y Uribia.\n\nFiltro de calidad y control de riesgos\n\nVacío de formulación: debes redactar los objetivos formales bajo la estructura de resultados, indicadores y metas que exige la sección 3 de la nota conceptual de UNICEF.\n\nRiesgo de viabilidad territorial: el documento enfoca la ejecución en La Guajira. La Asociación Zea Mayz debe justificar sólidamente su capacidad operativa en esta zona caribe, ya que su trayectoria técnica e histórica de 25 años está arraigada en la región del Sumapaz. Plantear esta ejecución sin un consorcio local o estrategia de despliegue clara es causal directa de rechazo por parte de los evaluadores.", "eleg": "si", "revisada": "no", "razon": "", "estado": "Identificada", "fechaReg": "2026-06-25"}];
+  const _tareasInt = {"1782353202405-Fray-0_nota": "", "1782353202405-Fray-0_check": false, "1782353202405-Wilson-0_check": false};
+  
+  if (_ls) {
+    try {
+      const _p = JSON.parse(_ls);
+      if (_p && _p.length > 0) {
+        convocatorias = _p;
+        tareaData = _lt ? JSON.parse(_lt) : _tareasInt;
+      } else {
+        convocatorias = _integrados;
+        tareaData = _tareasInt;
+      }
+    } catch(e) {
+      convocatorias = _integrados;
+      tareaData = _tareasInt;
+    }
+  } else {
+    convocatorias = _integrados;
+    tareaData = _tareasInt;
+    localStorage.setItem('sgi-convs', JSON.stringify(convocatorias));
+    localStorage.setItem('sgi-tareas', JSON.stringify(tareaData));
+  }
+})();
+
 renderTablero();
 </script>
 </body>
